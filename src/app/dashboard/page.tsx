@@ -16,7 +16,11 @@ const ProjectCard = ({ p }: { p: Project }) => {
   // Asegura que el porcentaje siempre esté entre 0 y 100
   const pct = Math.max(0, Math.min(100, (p.budgetRemaining / p.budget) * 100));
   const cobrado = p.advanceAmount ?? 0;
-  const disponible = cobrado - (p.budget - p.budgetRemaining);
+  /** Plata propia puesta en la obra que todavia no se recupero. */
+  const prestamoPendiente = p.prestamoPendiente ?? 0;
+  // La plata que pusiste vos cuenta como disponible hasta que te la cobres.
+  const disponible =
+    cobrado - (p.budget - p.budgetRemaining) + prestamoPendiente;
 
   return (
     <Link href={`/dashboard/obra/${p.id}`}>
@@ -66,6 +70,17 @@ const ProjectCard = ({ p }: { p: Project }) => {
             Total: {formatCurrency(p.budget)}
           </span>
         </div>
+        {prestamoPendiente > 0 && (
+          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs">
+            <span className="text-amber-600">🤝</span>
+            <span className="text-slate-500">
+              Pusiste de tu bolsillo:{" "}
+              <span className="font-bold text-red-500">
+                −{formatCurrency(prestamoPendiente)}
+              </span>
+            </span>
+          </div>
+        )}
         {cobrado > 0 && (
           <div className="mt-2 pt-2 border-t border-slate-100 flex justify-between text-xs">
             <span className="text-slate-500">

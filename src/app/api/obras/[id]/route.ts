@@ -39,6 +39,7 @@ export async function GET(
       },
       expenses: { orderBy: { date: "desc" } },
       cobros: { orderBy: { date: "desc" } },
+      prestamos: { orderBy: { date: "desc" } },
       materialOrders: {
         orderBy: { orderDate: "desc" },
         include: { items: { orderBy: { createdAt: "asc" } } },

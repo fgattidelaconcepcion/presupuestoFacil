@@ -13,6 +13,7 @@ import type {
   MaterialOrder,
   MaterialItem,
   Cobro,
+  Prestamo,
 } from "@/types";
 import { generarPDF } from "@/components/pdf/generarPDF";
 import { generarPDFGastos } from "@/components/pdf/generarPDFGastos";
@@ -25,6 +26,7 @@ type Tab =
   | "materiales"
   | "gastos"
   | "cobros"
+  | "prestamos"
   | "historial";
 
 interface ProjectDetail extends Project {
@@ -33,6 +35,7 @@ interface ProjectDetail extends Project {
   expenses: Expense[];
   materialOrders: MaterialOrder[];
   cobros: Cobro[];
+  prestamos: Prestamo[];
 }
 
 const UNIDADES = ["un", "m", "m²", "m³", "kg", "bolsa", "chapa", "caja", "rollo", "lt"];
@@ -133,6 +136,22 @@ export default function ObraDetailPage() {
     amount: "",
     date: "",
     note: "",
+  });
+
+  // ── Préstamos state (plata que ponés vos) ─────────────
+  const [showPrestamoForm, setShowPrestamoForm] = useState(false);
+  const [prestamoForm, setPrestamoForm] = useState({
+    description: "",
+    amount: "",
+    date: new Date().toISOString().split("T")[0],
+  });
+  const [prestamoLoading, setPrestamoLoading] = useState(false);
+  const [prestamoError, setPrestamoError] = useState("");
+  const [editingPrestamo, setEditingPrestamo] = useState<Prestamo | null>(null);
+  const [editPrestamoForm, setEditPrestamoForm] = useState({
+    description: "",
+    amount: "",
+    date: "",
   });
 
   // ── Materiales state ──────────────────────────────────
@@ -506,6 +525,66 @@ export default function ObraDetailPage() {
     fetchProject();
   }
 
+  // ── Préstamos ─────────────────────────────────────────
+  async function addPrestamo() {
+    if (!project || !prestamoForm.amount || !prestamoForm.description.trim())
+      return;
+    setPrestamoLoading(true);
+    setPrestamoError("");
+    const res = await fetch("/api/prestamos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectId: project.id,
+        description: prestamoForm.description.trim(),
+        amount: parseNum(prestamoForm.amount),
+        date: prestamoForm.date,
+      }),
+    });
+    setPrestamoLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPrestamoError(data.error ?? "Error al registrar el préstamo");
+      return;
+    }
+    setPrestamoForm({
+      description: "",
+      amount: "",
+      date: new Date().toISOString().split("T")[0],
+    });
+    setShowPrestamoForm(false);
+    fetchProject();
+  }
+
+  async function savePrestamo() {
+    if (!editingPrestamo) return;
+    setPrestamoLoading(true);
+    setPrestamoError("");
+    const res = await fetch(`/api/prestamos/${editingPrestamo.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        description: editPrestamoForm.description.trim(),
+        amount: parseNum(editPrestamoForm.amount),
+        date: editPrestamoForm.date,
+      }),
+    });
+    setPrestamoLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setPrestamoError(data.error ?? "Error al guardar el préstamo");
+      return;
+    }
+    setEditingPrestamo(null);
+    fetchProject();
+  }
+
+  async function deletePrestamo(prestamoId: string) {
+    if (!confirm("¿Eliminar este préstamo?")) return;
+    await fetch(`/api/prestamos/${prestamoId}`, { method: "DELETE" });
+    fetchProject();
+  }
+
   async function deleteCobro(cobroId: string) {
     if (!confirm("¿Eliminar este cobro?")) return;
     await fetch(`/api/cobros/${cobroId}`, { method: "DELETE" });
@@ -772,8 +851,17 @@ export default function ObraDetailPage() {
   /** Plata que el cliente ya entregó (suma de los cobros). */
   const cobrado = project.advanceAmount ?? 0;
   const cobros = project.cobros ?? [];
-  /** Plata que realmente queda en mano (del adelanto). Puede ser negativa. */
-  const disponible = cobrado - gastado;
+  // ── Préstamos: plata que pusiste vos y se recupera al cobrar ──
+  const prestamos = project.prestamos ?? [];
+  const totalPrestado = prestamos.reduce((s, p) => s + p.amount, 0);
+  const totalRecuperado = prestamos.reduce((s, p) => s + (p.recovered ?? 0), 0);
+  /** Lo que todavía te deben de tu bolsillo. */
+  const prestamoPendiente = Math.max(
+    0,
+    Math.round((totalPrestado - totalRecuperado) * 100) / 100,
+  );
+  /** Plata que realmente queda en mano. Puede ser negativa. */
+  const disponible = cobrado + totalPrestado - gastado - totalRecuperado;
   const faltaCobrar = Math.max(0, project.budget - cobrado);
   const consumoPct =
     cobrado > 0
@@ -924,6 +1012,97 @@ export default function ObraDetailPage() {
                   className="flex-1 py-2.5 rounded-xl bg-primary-600 text-white text-sm font-semibold disabled:opacity-50"
                 >
                   {pedidoLoading ? "Guardando..." : "Guardar"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingPrestamo && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-5">
+            <h3 className="font-bold text-slate-800 mb-1">Editar préstamo</h3>
+            <p className="text-xs text-slate-400 mb-3">
+              Plata que pusiste vos en la obra.
+            </p>
+            <div className="space-y-3">
+              <input
+                type="text"
+                value={editPrestamoForm.description}
+                onChange={(e) =>
+                  setEditPrestamoForm((p) => ({
+                    ...p,
+                    description: e.target.value,
+                  }))
+                }
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                placeholder="¿Qué pagaste?"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs text-slate-500 font-medium mb-1 block">
+                    Monto
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      value={editPrestamoForm.amount}
+                      onChange={(e) =>
+                        setEditPrestamoForm((p) => ({
+                          ...p,
+                          amount: e.target.value,
+                        }))
+                      }
+                      min="0"
+                      step="0.01"
+                      className="w-full pl-7 pr-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 font-medium mb-1 block">
+                    Fecha
+                  </label>
+                  <input
+                    type="date"
+                    value={editPrestamoForm.date}
+                    onChange={(e) =>
+                      setEditPrestamoForm((p) => ({
+                        ...p,
+                        date: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                  />
+                </div>
+              </div>
+              {prestamoError && (
+                <p className="text-red-500 text-xs">{prestamoError}</p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    setEditingPrestamo(null);
+                    setPrestamoError("");
+                  }}
+                  className="flex-1 py-2 rounded-xl border border-slate-200 text-slate-500 text-sm"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={savePrestamo}
+                  disabled={
+                    prestamoLoading ||
+                    !editPrestamoForm.amount ||
+                    !editPrestamoForm.description.trim()
+                  }
+                  className="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold disabled:opacity-50"
+                >
+                  {prestamoLoading ? "Guardando..." : "Guardar"}
                 </button>
               </div>
             </div>
@@ -1500,6 +1679,20 @@ export default function ObraDetailPage() {
           </span>
         </div>
 
+        {prestamoPendiente > 0 && (
+          <button
+            onClick={() => setTab("prestamos")}
+            className="mt-2.5 w-full text-left bg-amber-500/20 border border-amber-400/40 rounded-xl px-3 py-2"
+          >
+            <p className="text-amber-100 text-xs font-semibold">
+              Pusiste de tu bolsillo: −{formatCurrency(prestamoPendiente)}
+            </p>
+            <p className="text-amber-100/80 text-xs">
+              Se descuenta solo cuando registres el próximo cobro.
+            </p>
+          </button>
+        )}
+
         {cobrado > 0 && disponible < 0 && (
           <div className="mt-2.5 bg-red-500/20 border border-red-400/40 rounded-xl px-3 py-2">
             <p className="text-red-200 text-xs font-semibold">
@@ -1651,6 +1844,7 @@ export default function ObraDetailPage() {
             ["materiales", "Materiales"],
             ["gastos", "Gastos"],
             ["cobros", "Cobros"],
+            ["prestamos", "Préstamos"],
             ["historial", "Historial"],
           ] as [Tab, string][]
         ).map(([t, label]) => (
@@ -1663,6 +1857,11 @@ export default function ObraDetailPage() {
             {t === "gastos" && (project.expenses ?? []).length > 0 && (
               <span className="ml-1 bg-red-100 text-red-600 text-xs px-1.5 py-0.5 rounded-full font-bold">
                 {(project.expenses ?? []).length}
+              </span>
+            )}
+            {t === "prestamos" && prestamoPendiente > 0 && (
+              <span className="ml-1 bg-amber-100 text-amber-700 text-xs px-1.5 py-0.5 rounded-full font-bold">
+                !
               </span>
             )}
             {t === "materiales" && matPendientes > 0 && (
@@ -3031,6 +3230,292 @@ export default function ObraDetailPage() {
                   )}
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ─── TAB: PRÉSTAMOS ─────────────────────────────────── */}
+      {tab === "prestamos" && (
+        <div>
+          {/* Resumen */}
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-3">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <p className="text-xs text-slate-400">Pusiste</p>
+                <p className="text-sm font-bold text-slate-800">
+                  {formatCurrency(totalPrestado)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400">Recuperado</p>
+                <p className="text-sm font-bold text-emerald-600">
+                  {formatCurrency(totalRecuperado)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-400">Te deben</p>
+                <p
+                  className={`text-sm font-bold ${prestamoPendiente > 0 ? "text-red-500" : "text-slate-800"}`}
+                >
+                  {prestamoPendiente > 0 ? "−" : ""}
+                  {formatCurrency(prestamoPendiente)}
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all"
+                style={{
+                  width: `${Math.max(0, Math.min(100, totalPrestado > 0 ? (totalRecuperado / totalPrestado) * 100 : 0))}%`,
+                }}
+              />
+            </div>
+            <p className="text-xs text-slate-400 mt-1 text-center">
+              {totalPrestado > 0
+                ? `Recuperaste ${formatCurrency(totalRecuperado)} de ${formatCurrency(totalPrestado)}`
+                : "Acá se anota la plata que ponés vos"}
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-sm font-semibold text-slate-600">
+              {prestamos.length} préstamo{prestamos.length !== 1 ? "s" : ""}
+            </p>
+            {!isFinished && !showPrestamoForm && (
+              <button
+                onClick={() => {
+                  setShowPrestamoForm(true);
+                  setPrestamoError("");
+                }}
+                className="flex items-center gap-1 text-sm text-amber-700 font-semibold"
+              >
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2.5}
+                    d="M12 4v16m8-8H4"
+                  />
+                </svg>
+                Agregar préstamo
+              </button>
+            )}
+          </div>
+
+          {/* Form nuevo préstamo */}
+          {showPrestamoForm && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-amber-100 mb-3">
+              <h4 className="font-semibold text-slate-700 mb-1 text-sm">
+                Nuevo préstamo
+              </h4>
+              <p className="text-xs text-slate-400 mb-3">
+                Plata que pagaste vos y te tenés que cobrar después.
+              </p>
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  value={prestamoForm.description}
+                  onChange={(e) =>
+                    setPrestamoForm((p) => ({
+                      ...p,
+                      description: e.target.value,
+                    }))
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                  placeholder="¿Qué pagaste? (ej: materiales, jornales)"
+                  autoFocus
+                />
+
+                <div className="flex gap-1.5">
+                  {["Materiales", "Jornales", "Gastos"].map((et) => (
+                    <button
+                      key={et}
+                      type="button"
+                      onClick={() =>
+                        setPrestamoForm((p) => ({ ...p, description: et }))
+                      }
+                      className="flex-1 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 font-semibold hover:bg-slate-50 transition"
+                    >
+                      {et}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-xs text-slate-500 font-medium mb-1 block">
+                      Monto
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">
+                        $
+                      </span>
+                      <input
+                        type="number"
+                        value={prestamoForm.amount}
+                        onChange={(e) =>
+                          setPrestamoForm((p) => ({
+                            ...p,
+                            amount: e.target.value,
+                          }))
+                        }
+                        min="0"
+                        step="0.01"
+                        className="w-full pl-7 pr-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                        placeholder="0.00"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-500 font-medium mb-1 block">
+                      Fecha
+                    </label>
+                    <input
+                      type="date"
+                      value={prestamoForm.date}
+                      onChange={(e) =>
+                        setPrestamoForm((p) => ({ ...p, date: e.target.value }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                    />
+                  </div>
+                </div>
+
+                {prestamoError && (
+                  <p className="text-red-500 text-xs">{prestamoError}</p>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      setShowPrestamoForm(false);
+                      setPrestamoError("");
+                    }}
+                    className="flex-1 py-2 rounded-xl border border-slate-200 text-slate-500 text-sm"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={addPrestamo}
+                    disabled={
+                      prestamoLoading ||
+                      !prestamoForm.amount ||
+                      !prestamoForm.description.trim()
+                    }
+                    className="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold disabled:opacity-50"
+                  >
+                    {prestamoLoading ? "Guardando..." : "Agregar préstamo"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Lista de préstamos */}
+          {prestamos.length === 0 ? (
+            <div className="text-center py-10">
+              <div className="text-4xl mb-3">🤝</div>
+              <p className="text-slate-500 text-sm">
+                Todavía no cargaste préstamos
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Anotá acá la plata que ponés de tu bolsillo. Cuando registres un
+                cobro, la app te la descuenta sola.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {prestamos.map((pr) => {
+                const pend =
+                  Math.round((pr.amount - (pr.recovered ?? 0)) * 100) / 100;
+                const saldado = pend <= 0;
+                return (
+                  <div
+                    key={pr.id}
+                    className="bg-white rounded-xl p-3.5 shadow-sm border border-slate-100"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-700 truncate">
+                          {pr.description}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {formatDate(pr.date)} · {formatCurrency(pr.amount)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className={`text-xs font-bold px-2 py-1 rounded-full ${saldado ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}
+                        >
+                          {saldado ? "Cobrado" : `−${formatCurrency(pend)}`}
+                        </span>
+                        {!isFinished && (
+                          <>
+                            <button
+                              onClick={() => {
+                                setEditingPrestamo(pr);
+                                setPrestamoError("");
+                                setEditPrestamoForm({
+                                  description: pr.description,
+                                  amount: String(pr.amount),
+                                  date: new Date(pr.date)
+                                    .toISOString()
+                                    .split("T")[0],
+                                });
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-primary-600 transition"
+                            >
+                              <svg
+                                className="w-3.5 h-3.5"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={2}
+                                  d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                                />
+                              </svg>
+                            </button>
+                            <button
+                              onClick={() => deletePrestamo(pr.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-500 transition"
+                            >
+                              <svg
+                                className="w-3.5 h-3.5"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={2}
+                                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                                />
+                              </svg>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {(pr.recovered ?? 0) > 0 && !saldado && (
+                      <p className="text-xs text-emerald-600 mt-1.5">
+                        Ya recuperaste {formatCurrency(pr.recovered)} de{" "}
+                        {formatCurrency(pr.amount)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

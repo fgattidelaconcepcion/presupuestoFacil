@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { syncPrestamos } from "@/lib/prestamos";
 
 type Tx = Prisma.TransactionClient;
 
@@ -18,6 +19,9 @@ export async function syncAdvance(tx: Tx, projectId: string): Promise<number> {
     where: { id: projectId },
     data: { advanceAmount: total },
   });
+  // Cada vez que cambia la plata cobrada se vuelve a repartir entre los
+  // prestamos: lo que se puso del bolsillo propio se recupera solo.
+  await syncPrestamos(tx, projectId);
   return total;
 }
 

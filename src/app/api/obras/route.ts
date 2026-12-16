@@ -20,12 +20,36 @@ export async function GET() {
   const userId = (session.user as { id?: string }).id!;
   const projects = await prisma.project.findMany({
     where: { userId, active: true },
-    include: { _count: { select: { employees: { where: { active: true } } } } },
+    include: {
+      _count: { select: { employees: { where: { active: true } } } },
+      prestamos: { select: { amount: true, recovered: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const sumar = (
+    lista: { amount: number; recovered: number }[],
+    campo: "amount" | "recovered",
+  ) => round2(lista.reduce((s, x) => s + x[campo], 0));
+
   return NextResponse.json(
-    projects.map((p) => ({ ...p, employeeCount: p._count.employees })),
+    projects.map((p) => {
+      const prestamos = p.prestamos ?? [];
+      const prestamoTotal = sumar(prestamos, "amount");
+      const prestamoRecuperado = sumar(prestamos, "recovered");
+      return {
+        ...p,
+        prestamos: undefined,
+        employeeCount: p._count.employees,
+        prestamoTotal,
+        /** Plata propia que todavia no se recupero. */
+        prestamoPendiente: Math.max(
+          0,
+          round2(prestamoTotal - prestamoRecuperado),
+        ),
+      };
+    }),
   );
 }
 

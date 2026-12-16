@@ -16,6 +16,10 @@ export interface Project {
   active: boolean;
   createdAt: string;
   employeeCount?: number;
+  /** Total que pusiste de tu bolsillo en esta obra. */
+  prestamoTotal?: number;
+  /** Cuanto de eso todavia no recuperaste. */
+  prestamoPendiente?: number;
 }
 
 export interface Cobro {
@@ -24,6 +28,18 @@ export interface Cobro {
   amount: number;
   date: string;
   note?: string | null;
+  createdAt: string;
+}
+
+/** Plata que pusiste vos en la obra y que se recupera cuando entra plata. */
+export interface Prestamo {
+  id: string;
+  projectId: string;
+  description: string;
+  amount: number;
+  /** Cuanto de ese prestamo ya se cubrio con los cobros. */
+  recovered: number;
+  date: string;
   createdAt: string;
 }
 
