@@ -1685,10 +1685,11 @@ export default function ObraDetailPage() {
             className="mt-2.5 w-full text-left bg-amber-500/20 border border-amber-400/40 rounded-xl px-3 py-2"
           >
             <p className="text-amber-100 text-xs font-semibold">
-              Pusiste de tu bolsillo: −{formatCurrency(prestamoPendiente)}
+              Préstamos sin recuperar: −{formatCurrency(prestamoPendiente)}
             </p>
             <p className="text-amber-100/80 text-xs">
-              Se descuenta solo cuando registres el próximo cobro.
+              Plata tuya que anotaste. Se descuenta sola cuando registres el
+              próximo cobro.
             </p>
           </button>
         )}
@@ -1696,10 +1697,14 @@ export default function ObraDetailPage() {
         {cobrado > 0 && disponible < 0 && (
           <div className="mt-2.5 bg-red-500/20 border border-red-400/40 rounded-xl px-3 py-2">
             <p className="text-red-200 text-xs font-semibold">
-              Estás poniendo {formatCurrency(Math.abs(disponible))} de tu bolsillo
+              {prestamoPendiente > 0
+                ? `Aparte, la obra gastó ${formatCurrency(Math.abs(disponible))} más de lo cobrado`
+                : `Estás poniendo ${formatCurrency(Math.abs(disponible))} de tu bolsillo`}
             </p>
             <p className="text-red-200/80 text-xs">
-              Lo recuperás cuando cobres el resto ({formatCurrency(faltaCobrar)}).
+              {prestamoPendiente > 0
+                ? `Esto no cuenta los préstamos de arriba. Lo recuperás cuando cobres el resto (${formatCurrency(faltaCobrar)}).`
+                : `Lo recuperás cuando cobres el resto (${formatCurrency(faltaCobrar)}).`}
             </p>
           </div>
         )}

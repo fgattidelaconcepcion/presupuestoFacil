@@ -74,7 +74,7 @@ const ProjectCard = ({ p }: { p: Project }) => {
           <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 text-xs">
             <span className="text-amber-600">🤝</span>
             <span className="text-slate-500">
-              Pusiste de tu bolsillo:{" "}
+              Préstamos sin recuperar:{" "}
               <span className="font-bold text-red-500">
                 −{formatCurrency(prestamoPendiente)}
               </span>
