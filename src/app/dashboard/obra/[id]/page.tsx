@@ -2,7 +2,12 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { formatCurrency, formatDate, DAYS_OF_WEEK } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatDate,
+  todayLocal,
+  DAYS_OF_WEEK,
+} from "@/lib/utils";
 import type {
   Project,
   Employee,
@@ -111,7 +116,7 @@ export default function ObraDetailPage() {
   const [gastoForm, setGastoForm] = useState({
     description: "",
     amount: "",
-    date: new Date().toISOString().split("T")[0],
+    date: todayLocal(),
   });
   const [gastoLoading, setGastoLoading] = useState(false);
   const [gastoError, setGastoError] = useState("");
@@ -126,7 +131,7 @@ export default function ObraDetailPage() {
   const [showCobroForm, setShowCobroForm] = useState(false);
   const [cobroForm, setCobroForm] = useState({
     amount: "",
-    date: new Date().toISOString().split("T")[0],
+    date: todayLocal(),
     note: "",
   });
   const [cobroLoading, setCobroLoading] = useState(false);
@@ -143,7 +148,7 @@ export default function ObraDetailPage() {
   const [prestamoForm, setPrestamoForm] = useState({
     description: "",
     amount: "",
-    date: new Date().toISOString().split("T")[0],
+    date: todayLocal(),
   });
   const [prestamoLoading, setPrestamoLoading] = useState(false);
   const [prestamoError, setPrestamoError] = useState("");
@@ -159,7 +164,7 @@ export default function ObraDetailPage() {
   const [pedidoForm, setPedidoForm] = useState({
     name: "",
     supplier: "",
-    orderDate: new Date().toISOString().split("T")[0],
+    orderDate: todayLocal(),
   });
   const [pedidoLoading, setPedidoLoading] = useState(false);
   const [pedidoError, setPedidoError] = useState("");
@@ -170,7 +175,7 @@ export default function ObraDetailPage() {
     quantityOrdered: "",
     unit: "un",
     unitPrice: "",
-    itemDate: new Date().toISOString().split("T")[0],
+    itemDate: todayLocal(),
     notes: "",
   });
   const [recibiendoPedido, setRecibiendoPedido] = useState<string | null>(null);
@@ -425,7 +430,7 @@ export default function ObraDetailPage() {
     setGastoForm({
       description: "",
       amount: "",
-      date: new Date().toISOString().split("T")[0],
+      date: todayLocal(),
     });
     setShowGastoForm(false);
     fetchProject();
@@ -495,7 +500,7 @@ export default function ObraDetailPage() {
     }
     setCobroForm({
       amount: "",
-      date: new Date().toISOString().split("T")[0],
+      date: todayLocal(),
       note: "",
     });
     setShowCobroForm(false);
@@ -550,7 +555,7 @@ export default function ObraDetailPage() {
     setPrestamoForm({
       description: "",
       amount: "",
-      date: new Date().toISOString().split("T")[0],
+      date: todayLocal(),
     });
     setShowPrestamoForm(false);
     fetchProject();
@@ -615,7 +620,7 @@ export default function ObraDetailPage() {
     setPedidoForm({
       name: "",
       supplier: "",
-      orderDate: new Date().toISOString().split("T")[0],
+      orderDate: todayLocal(),
     });
     setShowPedidoForm(false);
     setOpenOrders((p) => ({ ...p, [data.id]: true }));
@@ -3645,7 +3650,7 @@ export default function ObraDetailPage() {
                       setGastoForm({
                         description: "",
                         amount: "",
-                        date: new Date().toISOString().split("T")[0],
+                        date: todayLocal(),
                       });
                     }}
                     className="flex-1 py-2 rounded-xl border border-slate-200 text-slate-500 text-sm"

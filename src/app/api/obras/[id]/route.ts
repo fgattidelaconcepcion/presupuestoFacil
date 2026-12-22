@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { syncAdvance } from "@/lib/cobros";
+import { syncPrestamos } from "@/lib/prestamos";
 import { z } from "zod";
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 const updateSchema = z.object({
   name: z.string().min(2).optional(),
@@ -86,18 +90,60 @@ export async function PUT(
   const cobrosCount = await prisma.cobro.count({
     where: { projectId: params.id },
   });
-  if (cobrosCount === 0)
-    updateData.advanceAmount = data.advanceAmount ?? existing.advanceAmount;
+  const nuevoAdelanto = data.advanceAmount ?? existing.advanceAmount;
+  // Subir el adelanto a mano es plata que entra: se guarda como cobro para
+  // que recupere los préstamos igual que si se cargara en la pestaña Cobros.
+  const adelantoSubio =
+    cobrosCount === 0 && nuevoAdelanto > existing.advanceAmount;
+
+  if (cobrosCount === 0 && !adelantoSubio)
+    updateData.advanceAmount = nuevoAdelanto;
 
   if (data.budget !== undefined && data.budget !== existing.budget) {
     const diff = data.budget - existing.budget;
     updateData.budgetRemaining = existing.budgetRemaining + diff;
   }
 
-  const project = await prisma.project.update({
-    where: { id: params.id },
-    data: updateData,
+  const project = await prisma.$transaction(async (tx) => {
+    const actualizado = await tx.project.update({
+      where: { id: params.id },
+      data: updateData,
+    });
+
+    if (adelantoSubio) {
+      // Lo que ya había es plata vieja: conserva la fecha de la obra para no
+      // tapar préstamos cargados después.
+      if (existing.advanceAmount > 0) {
+        await tx.cobro.create({
+          data: {
+            projectId: params.id,
+            amount: existing.advanceAmount,
+            date: existing.createdAt,
+            createdAt: existing.createdAt,
+            note: "Adelanto inicial",
+          },
+        });
+      }
+      await tx.cobro.create({
+        data: {
+          projectId: params.id,
+          amount: round2(nuevoAdelanto - existing.advanceAmount),
+          note: "Adelanto",
+        },
+      });
+    }
+
+    if (cobrosCount > 0 || adelantoSubio) {
+      // Deja advanceAmount en la suma de los cobros y reparte entre préstamos.
+      await syncAdvance(tx, params.id);
+    } else {
+      // Sin cobros, advanceAmount es el número que se escribió a mano:
+      // syncAdvance lo pondría en 0. Solo se rehace el reparto.
+      await syncPrestamos(tx, params.id);
+    }
+    return actualizado;
   });
+
   return NextResponse.json(project);
 }
 

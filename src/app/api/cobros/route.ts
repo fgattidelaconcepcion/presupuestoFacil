@@ -69,6 +69,9 @@ export async function POST(req: NextRequest) {
           projectId,
           amount: project.advanceAmount,
           date: project.createdAt,
+          // createdAt explícito: este cobro representa plata que ya estaba
+          // cuando se creó la obra, así no tapa préstamos cargados después.
+          createdAt: project.createdAt,
           note: "Adelanto inicial",
         },
       });

@@ -10,8 +10,11 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * se recuperó de cada uno.
  *
  * Reglas:
- *  - Un cobro solo puede recuperar préstamos cuya fecha sea anterior o igual
- *    a la del cobro (plata que ya estaba puesta cuando entró el dinero).
+ *  - Un cobro solo recupera préstamos que ya estaban cargados cuando se
+ *    registró ese cobro. Se mira createdAt (cuándo lo cargaste en la app),
+ *    NO la fecha que tipeaste: esa es para el papel y puede ser cualquiera,
+ *    y si quedaba posterior a la del cobro el préstamo no se descontaba
+ *    nunca.
  *  - Se paga el préstamo más viejo primero (FIFO).
  *  - Es idempotente: recalcula todo desde cero, así que sirve igual cuando
  *    se agrega, edita o borra un cobro o un préstamo.
@@ -22,11 +25,11 @@ export async function syncPrestamos(tx: Tx, projectId: string) {
   const [prestamos, cobros] = await Promise.all([
     tx.prestamo.findMany({
       where: { projectId },
-      orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+      orderBy: { createdAt: "asc" },
     }),
     tx.cobro.findMany({
       where: { projectId },
-      orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+      orderBy: { createdAt: "asc" },
     }),
   ]);
 
@@ -41,8 +44,8 @@ export async function syncPrestamos(tx: Tx, projectId: string) {
 
     for (const prestamo of prestamos) {
       if (disponible <= 0) break;
-      // El préstamo tiene que ser anterior (o del mismo día) que el cobro.
-      if (prestamo.date.getTime() > cobro.date.getTime()) continue;
+      // El préstamo tiene que haberse cargado antes que el cobro.
+      if (prestamo.createdAt.getTime() > cobro.createdAt.getTime()) continue;
 
       const yaRecuperado = recuperado.get(prestamo.id) ?? 0;
       const pendiente = round2(prestamo.amount - yaRecuperado);

@@ -6,6 +6,19 @@
   }).format(amount);
 }
 
+/**
+ * Fecha de HOY segun el reloj del telefono, en formato YYYY-MM-DD.
+ * No se usa toISOString() porque devuelve la fecha en UTC: despues de las
+ * 21:00 en Uruguay ya marca el dia siguiente y los formularios guardaban
+ * manana.
+ */
+export function todayLocal(): string {
+  const d = new Date();
+  const mes = String(d.getMonth() + 1).padStart(2, "0");
+  const dia = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
 export function formatDate(date: string | Date): string {
   const d = new Date(date);
   // Mostrar la fecha en UTC para que coincida con lo guardado en BD
