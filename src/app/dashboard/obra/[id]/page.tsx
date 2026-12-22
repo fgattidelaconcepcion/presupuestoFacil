@@ -852,7 +852,6 @@ export default function ObraDetailPage() {
   /** Plata comprometida: materiales con precio que faltan llegar. */
   const materialesPorLlegar = Math.max(0, materialesPedidos - totalMateriales);
   const gastado = project.budget - project.budgetRemaining;
-  const totalPersonal = Math.max(0, gastado - totalExpenses - totalMateriales);
   /** Plata que el cliente ya entregó (suma de los cobros). */
   const cobrado = project.advanceAmount ?? 0;
   const cobros = project.cobros ?? [];
@@ -864,6 +863,11 @@ export default function ObraDetailPage() {
   const prestamoPendiente = Math.max(
     0,
     Math.round((totalPrestado - totalRecuperado) * 100) / 100,
+  );
+  /** Los préstamos ya salen de `gastado`: no se cuentan como personal. */
+  const totalPersonal = Math.max(
+    0,
+    gastado - totalExpenses - totalMateriales - totalPrestado,
   );
   /** Plata que realmente queda en mano. Puede ser negativa. */
   const disponible = cobrado + totalPrestado - gastado - totalRecuperado;
@@ -1745,7 +1749,9 @@ export default function ObraDetailPage() {
           </button>
         )}
 
-        <div className="mt-2.5 pt-2.5 border-t border-primary-700 grid grid-cols-3 gap-2 text-center">
+        <div
+          className={`mt-2.5 pt-2.5 border-t border-primary-700 grid ${totalPrestado > 0 ? "grid-cols-4" : "grid-cols-3"} gap-2 text-center`}
+        >
           <div>
             <p className="text-primary-300 text-[11px]">Personal</p>
             <p className="text-primary-100 text-xs font-semibold">
@@ -1764,6 +1770,14 @@ export default function ObraDetailPage() {
               {formatCurrency(totalExpenses)}
             </p>
           </div>
+          {totalPrestado > 0 && (
+            <button onClick={() => setTab("prestamos")} className="text-center">
+              <p className="text-primary-300 text-[11px]">Préstamos</p>
+              <p className="text-primary-100 text-xs font-semibold underline decoration-primary-500 underline-offset-2">
+                {formatCurrency(totalPrestado)}
+              </p>
+            </button>
+          )}
         </div>
 
         {cobrado > 0 && (
@@ -3325,7 +3339,9 @@ export default function ObraDetailPage() {
                 Nuevo préstamo
               </h4>
               <p className="text-xs text-slate-400 mb-3">
-                Plata que pagaste vos y te tenés que cobrar después.
+                Plata que pagaste vos y te tenés que cobrar después. Descuenta
+                del presupuesto, así que cargalo solo acá: si ya lo pusiste en
+                Materiales, Gastos o Asistencia, se cuenta dos veces.
               </p>
               <div className="space-y-3">
                 <input

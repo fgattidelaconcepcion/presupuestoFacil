@@ -63,8 +63,15 @@ export async function POST(req: NextRequest) {
         projectId,
         description,
         amount,
+        budgetApplied: true,
         date: date ? new Date(date) : new Date(),
       },
+    });
+    // El préstamo ES el gasto: lo que se pagó del bolsillo propio sale del
+    // presupuesto igual que un gasto extra o un material.
+    await tx.project.update({
+      where: { id: projectId },
+      data: { budgetRemaining: { decrement: amount } },
     });
     // Por si ya había cobros posteriores que lo cubren.
     await syncPrestamos(tx, projectId);

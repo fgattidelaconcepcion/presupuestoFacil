@@ -34,15 +34,29 @@ export async function PUT(
 
   const d = parsed.data;
 
+  const nuevoMonto = d.amount ?? existing.amount;
+
   const prestamo = await prisma.$transaction(async (tx) => {
     await tx.prestamo.update({
       where: { id: params.id },
       data: {
         description: d.description ?? existing.description,
-        amount: d.amount ?? existing.amount,
+        amount: nuevoMonto,
+        budgetApplied: true,
         date: d.date ? new Date(d.date) : existing.date,
       },
     });
+
+    // Devolver al presupuesto lo que descontaba antes y restar lo nuevo.
+    const devolver = existing.budgetApplied ? existing.amount : 0;
+    const ajuste = Math.round((nuevoMonto - devolver) * 100) / 100;
+    if (ajuste !== 0) {
+      await tx.project.update({
+        where: { id: existing.projectId },
+        data: { budgetRemaining: { decrement: ajuste } },
+      });
+    }
+
     await syncPrestamos(tx, existing.projectId);
     return tx.prestamo.findUnique({ where: { id: params.id } });
   });
@@ -65,6 +79,13 @@ export async function DELETE(
 
   await prisma.$transaction(async (tx) => {
     await tx.prestamo.delete({ where: { id: params.id } });
+    // Si descontaba del presupuesto, se devuelve.
+    if (existing.budgetApplied) {
+      await tx.project.update({
+        where: { id: existing.projectId },
+        data: { budgetRemaining: { increment: existing.amount } },
+      });
+    }
     await syncPrestamos(tx, existing.projectId);
   });
 
