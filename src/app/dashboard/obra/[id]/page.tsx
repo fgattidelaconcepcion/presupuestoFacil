@@ -1724,9 +1724,11 @@ export default function ObraDetailPage() {
                 : `Estás poniendo ${formatCurrency(Math.abs(disponible))} de tu bolsillo`}
             </p>
             <p className="text-red-200/80 text-xs">
-              {prestamoPendiente > 0
-                ? `Esto no cuenta los préstamos de arriba. Lo recuperás cuando cobres el resto (${formatCurrency(faltaCobrar)}).`
-                : `Lo recuperás cuando cobres el resto (${formatCurrency(faltaCobrar)}).`}
+              {faltaCobrar <= 0
+                ? "Ya cobraste todo el presupuesto: esa plata la pusiste vos."
+                : prestamoPendiente > 0
+                  ? `Esto no cuenta los préstamos de arriba. Lo recuperás cuando cobres el resto (${formatCurrency(faltaCobrar)}).`
+                  : `Lo recuperás cuando cobres el resto (${formatCurrency(faltaCobrar)}).`}
             </p>
           </div>
         )}
