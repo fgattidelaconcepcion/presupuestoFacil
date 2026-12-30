@@ -858,6 +858,18 @@ export default function ObraDetailPage() {
   // ── Préstamos: plata que pusiste vos y se recupera al cobrar ──
   const prestamos = project.prestamos ?? [];
   const totalPrestado = prestamos.reduce((s, p) => s + p.amount, 0);
+  /**
+   * Los préstamos cargados antes de que descontaran del presupuesto quedaron
+   * con budgetApplied = false: NO están dentro de `gastado`, así que tampoco
+   * hay que restarlos del personal ni sumarlos a la plata en mano.
+   * Los arregla scripts/descontar-prestamos-existentes.js.
+   */
+  const totalPrestadoDescontado = prestamos.reduce(
+    (s, p) => s + (p.budgetApplied === false ? 0 : p.amount),
+    0,
+  );
+  const prestamoSinDescontar =
+    Math.round((totalPrestado - totalPrestadoDescontado) * 100) / 100;
   const totalRecuperado = prestamos.reduce((s, p) => s + (p.recovered ?? 0), 0);
   /** Lo que todavía te deben de tu bolsillo. */
   const prestamoPendiente = Math.max(
@@ -867,10 +879,11 @@ export default function ObraDetailPage() {
   /** Los préstamos ya salen de `gastado`: no se cuentan como personal. */
   const totalPersonal = Math.max(
     0,
-    gastado - totalExpenses - totalMateriales - totalPrestado,
+    gastado - totalExpenses - totalMateriales - totalPrestadoDescontado,
   );
   /** Plata que realmente queda en mano. Puede ser negativa. */
-  const disponible = cobrado + totalPrestado - gastado - totalRecuperado;
+  const disponible =
+    cobrado + totalPrestadoDescontado - gastado - totalRecuperado;
   const faltaCobrar = Math.max(0, project.budget - cobrado);
   const consumoPct =
     cobrado > 0
@@ -1824,7 +1837,7 @@ export default function ObraDetailPage() {
               PDF Balance
             </button>
           </div>
-          <div className="grid grid-cols-4 gap-2 text-center">
+          <div className="grid grid-cols-2 gap-2 text-center">
             <div className="bg-white/10 rounded-xl p-2">
               <p className="text-emerald-300 text-xs">Personal</p>
               <p className="text-white font-bold text-sm">
@@ -1843,7 +1856,17 @@ export default function ObraDetailPage() {
                 {formatCurrency(totalExpenses)}
               </p>
             </div>
-            <div className="bg-white/10 rounded-xl p-2">
+            {totalPrestadoDescontado > 0 && (
+              <div className="bg-white/10 rounded-xl p-2">
+                <p className="text-emerald-300 text-xs">Préstamos</p>
+                <p className="text-white font-bold text-sm">
+                  {formatCurrency(totalPrestadoDescontado)}
+                </p>
+              </div>
+            )}
+            <div
+              className={`bg-white/10 rounded-xl p-2 ${totalPrestadoDescontado > 0 ? "col-span-2" : ""}`}
+            >
               <p className="text-emerald-300 text-xs">Saldo final</p>
               <p className="text-white font-bold text-sm">
                 {formatCurrency(project.budgetRemaining)}
@@ -1854,6 +1877,17 @@ export default function ObraDetailPage() {
             <div className="mt-2 flex justify-between text-xs text-emerald-200">
               <span>Cobrado: {formatCurrency(cobrado)}</span>
               <span>Falta cobrar: {formatCurrency(faltaCobrar)}</span>
+            </div>
+          )}
+          {prestamoPendiente > 0 && (
+            <div className="mt-2 bg-amber-400/20 border border-amber-300/40 rounded-xl px-3 py-2">
+              <p className="text-amber-100 text-xs font-semibold">
+                Te deben {formatCurrency(prestamoPendiente)} de tu bolsillo
+              </p>
+              <p className="text-amber-100/80 text-xs">
+                Pusiste {formatCurrency(totalPrestado)} y recuperaste{" "}
+                {formatCurrency(totalRecuperado)}.
+              </p>
             </div>
           )}
         </div>
@@ -3300,6 +3334,20 @@ export default function ObraDetailPage() {
                 ? `Recuperaste ${formatCurrency(totalRecuperado)} de ${formatCurrency(totalPrestado)}`
                 : "Acá se anota la plata que ponés vos"}
             </p>
+
+            {prestamoSinDescontar > 0 && (
+              <div className="mt-3 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                <p className="text-xs text-amber-800 font-semibold">
+                  {formatCurrency(prestamoSinDescontar)} en préstamos todavía no
+                  se descontaron del presupuesto
+                </p>
+                <p className="text-xs text-amber-700/80 mt-0.5">
+                  Se cargaron antes de que los préstamos descontaran. El saldo
+                  de la obra está más alto de lo que debería hasta que se
+                  apliquen.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between mb-3">

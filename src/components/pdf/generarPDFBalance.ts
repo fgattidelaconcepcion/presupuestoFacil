@@ -5,6 +5,7 @@ import type {
   Employee,
   MaterialOrder,
   Cobro,
+  Prestamo,
 } from "@/types";
 import { LOGO_PDF } from "./logoBase64";
 
@@ -22,6 +23,7 @@ export async function generarPDFBalance(
     expenses: Expense[];
     materialOrders?: MaterialOrder[];
     cobros?: Cobro[];
+    prestamos?: Prestamo[];
   },
 ) {
   const jsPDF = (await import("jspdf")).default;
@@ -85,7 +87,19 @@ export async function generarPDFBalance(
   const totalMateriales = (project.materialOrders ?? [])
     .flatMap((o) => o.items ?? [])
     .reduce((s, i) => s + (i.unitPrice ?? 0) * i.quantityReceived, 0);
-  const totalSpent = totalEmployeeCost + totalExpenses + totalMateriales;
+  // Los préstamos (plata del bolsillo propio) también salieron del
+  // presupuesto, así que son parte del total gastado.
+  const prestamos = project.prestamos ?? [];
+  const totalPrestamos = prestamos.reduce(
+    (s, p) => s + (p.budgetApplied === false ? 0 : p.amount),
+    0,
+  );
+  const prestamoPendiente = Math.max(
+    0,
+    prestamos.reduce((s, p) => s + p.amount - (p.recovered ?? 0), 0),
+  );
+  const totalSpent =
+    totalEmployeeCost + totalExpenses + totalMateriales + totalPrestamos;
   const budgetUsedPct = ((totalSpent / project.budget) * 100).toFixed(1);
   const cobrado = project.advanceAmount ?? 0;
   const faltaCobrar = Math.max(0, project.budget - cobrado);
@@ -218,8 +232,10 @@ export async function generarPDFBalance(
     ["MATERIALES", totalMateriales],
     ["GASTOS EXTRAS", totalExpenses],
   ];
+  if (totalPrestamos > 0) subCols.push(["PRÉSTAMOS", totalPrestamos]);
+  const subW = (pageW - 28) / subCols.length;
   subCols.forEach(([label, valor], idx) => {
-    const cx = 14 + thirdW * idx + thirdW / 2;
+    const cx = 14 + subW * idx + subW / 2;
     doc.setFontSize(7.5);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(100, 116, 139);
@@ -230,7 +246,7 @@ export async function generarPDFBalance(
     doc.text(fmt(valor), cx, y + 14, { align: "center" });
     if (idx > 0) {
       doc.setDrawColor(...gray200);
-      doc.line(14 + thirdW * idx, y + 2, 14 + thirdW * idx, y + 16);
+      doc.line(14 + subW * idx, y + 2, 14 + subW * idx, y + 16);
     }
   });
 
@@ -304,6 +320,58 @@ export async function generarPDFBalance(
     }
   } else {
     y += 2;
+  }
+
+  // ─── PRÉSTAMOS (plata propia puesta en la obra) ───────────────
+  if (prestamos.length > 0) {
+    autoTable(doc, {
+      startY: y,
+      head: [["Fecha", "Préstamo", "Puesto", "Recuperado", "Te deben"]],
+      body: prestamos.map((p) => [
+        fmtDate(p.date),
+        p.description,
+        fmt(p.amount),
+        fmt(p.recovered ?? 0),
+        fmt(Math.max(0, p.amount - (p.recovered ?? 0))),
+      ]),
+      foot: [
+        [
+          "",
+          "TOTAL",
+          fmt(prestamos.reduce((s, p) => s + p.amount, 0)),
+          fmt(prestamos.reduce((s, p) => s + (p.recovered ?? 0), 0)),
+          fmt(prestamoPendiente),
+        ],
+      ],
+      headStyles: {
+        fillColor: [51, 65, 85],
+        textColor: white,
+        fontStyle: "bold",
+        fontSize: 7.5,
+        cellPadding: 2.5,
+      },
+      footStyles: {
+        fillColor: gray50,
+        textColor: dark,
+        fontStyle: "bold",
+        fontSize: 8.5,
+      },
+      bodyStyles: { fontSize: 8.5, textColor: dark, cellPadding: 2.5 },
+      alternateRowStyles: { fillColor: gray50 },
+      columnStyles: {
+        0: { cellWidth: 24 },
+        1: { halign: "left" },
+        2: { cellWidth: 28, halign: "right" },
+        3: { cellWidth: 28, halign: "right" },
+        4: { cellWidth: 28, halign: "right", fontStyle: "bold" },
+      },
+      margin: { left: 14, right: 14 },
+      didParseCell: (data: any) => {
+        if (data.column.index === 4 && data.cell.raw !== fmt(0))
+          data.cell.styles.textColor = red;
+      },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
   }
 
   // ─── TABLA EMPLEADOS ─────────────────────────────────────────

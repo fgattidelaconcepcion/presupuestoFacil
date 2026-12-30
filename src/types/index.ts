@@ -39,6 +39,8 @@ export interface Prestamo {
   amount: number;
   /** Cuanto de ese prestamo ya se cubrio con los cobros. */
   recovered: number;
+  /** Si su importe ya se descontó del presupuesto de la obra. */
+  budgetApplied?: boolean;
   date: string;
   createdAt: string;
 }
